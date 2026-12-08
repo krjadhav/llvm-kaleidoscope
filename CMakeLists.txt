@@ -15,6 +15,8 @@ message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
 add_library(kal STATIC
   src/lexer/Lexer.cpp
+  src/ast/Printer.cpp
+  src/parser/Parser.cpp
 )
 target_include_directories(kal PUBLIC src)
 target_compile_options(kal PRIVATE -Wall -Wextra -Wpedantic -Werror)
