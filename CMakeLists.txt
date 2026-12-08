@@ -13,6 +13,13 @@ endif()
 find_package(LLVM 23.1.7 REQUIRED CONFIG)
 message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
+add_library(kal STATIC
+  src/lexer/Lexer.cpp
+)
+target_include_directories(kal PUBLIC src)
+target_compile_options(kal PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
 add_executable(kaleidoscope src/driver/main.cpp)
+target_link_libraries(kaleidoscope PRIVATE kal)
 target_compile_definitions(kaleidoscope PRIVATE KAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(kaleidoscope PRIVATE -Wall -Wextra -Wpedantic -Werror)
