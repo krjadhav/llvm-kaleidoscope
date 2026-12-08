@@ -1,5 +1,13 @@
 #include "../ast/Printer.h"
+#include "../codegen/CodeGen.h"
+#include "../codegen/CodegenError.h"
+#include "../codegen/Optimizer.h"
 #include "../parser/Parser.h"
+#include "Program.h"
+
+#include <llvm/IR/LLVMContext.h>
+#include <llvm/IR/Module.h>
+#include <llvm/Support/raw_ostream.h>
 
 #include <cstdio>
 #include <fstream>
@@ -11,73 +19,161 @@
 #define KAL_VERSION "0.0.0"
 #endif
 
-static std::string readAll(std::istream &In) {
+namespace {
+
+struct Options {
+  bool Ast = false;
+  bool EmitLL = false;
+  unsigned OptLevel = 2;
+  std::string Output;
+  std::string Input;
+};
+
+std::string readAll(std::istream &In) {
   std::ostringstream SS;
   SS << In.rdbuf();
   return SS.str();
 }
 
-static int dumpAst(const std::string &Source) {
+std::string readInput(const Options &Opts) {
+  if (Opts.Input.empty())
+    return readAll(std::cin);
+  std::ifstream F(Opts.Input);
+  if (!F)
+    throw std::runtime_error("cannot open " + Opts.Input);
+  return readAll(F);
+}
+
+int dumpAst(const std::string &Source) {
   kal::PrecedenceTable Precedence = kal::defaultPrecedenceTable();
   kal::Parser P(Source, Precedence);
-  try {
-    while (!P.atEnd()) {
-      P.skipSemicolons();
-      if (P.atEnd())
-        break;
-      switch (P.peekKind()) {
-      case kal::TokenKind::Def:
-        kal::dumpFunction(*P.parseFunctionDef(), std::cout);
-        break;
-      case kal::TokenKind::Extern:
-        kal::dumpPrototype(*P.parseExternDecl(), std::cout);
-        break;
-      default:
-        kal::dumpExpr(*P.parseExpression(), std::cout);
-        break;
-      }
+  while (!P.atEnd()) {
+    P.skipSemicolons();
+    if (P.atEnd())
+      break;
+    switch (P.peekKind()) {
+    case kal::TokenKind::Def:
+      kal::dumpFunction(*P.parseFunctionDef(), std::cout);
+      break;
+    case kal::TokenKind::Extern:
+      kal::dumpPrototype(*P.parseExternDecl(), std::cout);
+      break;
+    default:
+      kal::dumpExpr(*P.parseExpression(), std::cout);
+      break;
     }
-  } catch (const kal::ParseError &E) {
-    std::cerr << "parse error: " << E.what() << '\n';
-    return 1;
   }
   return 0;
 }
 
-int main(int argc, char **argv) {
-  bool Ast = false;
-  std::string Input;
+// Parses a whole source file into a Program. Function prototypes are
+// registered before any body is emitted, so mutual recursion works without
+// forward `extern` declarations.
+kal::Program parseProgram(const std::string &Source) {
+  kal::PrecedenceTable Precedence = kal::defaultPrecedenceTable();
+  kal::Parser P(Source, Precedence);
+  kal::Program Prog;
+  while (!P.atEnd()) {
+    P.skipSemicolons();
+    if (P.atEnd())
+      break;
+    switch (P.peekKind()) {
+    case kal::TokenKind::Def:
+      Prog.addFunction(P.parseFunctionDef());
+      break;
+    case kal::TokenKind::Extern:
+      Prog.addExtern(P.parseExternDecl());
+      break;
+    default:
+      Prog.addTopExpr(P.parseExpression());
+      break;
+    }
+  }
+  return Prog;
+}
 
+int emitLL(const Options &Opts, const std::string &Source) {
+  kal::Program Prog = parseProgram(Source);
+
+  llvm::LLVMContext Ctx;
+  kal::CodeGen CG(Ctx, Prog.tables(), /*Opts=*/{});
+  for (const auto &KV : Prog.ProtosOwned)
+    CG.emitExtern(*KV.second);
+  for (const auto &KV : Prog.DefsOwned)
+    CG.emitFunction(*KV.second);
+  for (const auto &E : Prog.TopExprs)
+    CG.emitTopLevelExpr(*E);
+
+  kal::optimizeModule(CG.getModule(), Opts.OptLevel);
+
+  if (Opts.Output.empty() || Opts.Output == "-") {
+    CG.getModule().print(llvm::outs(), nullptr);
+  } else {
+    std::error_code EC;
+    llvm::raw_fd_ostream OS(Opts.Output, EC);
+    if (EC)
+      throw std::runtime_error("cannot write " + Opts.Output + ": " +
+                               EC.message());
+    CG.getModule().print(OS, nullptr);
+  }
+  return 0;
+}
+
+Options parseArgs(int argc, char **argv) {
+  Options Opts;
   for (int I = 1; I < argc; ++I) {
     std::string Arg = argv[I];
     if (Arg == "--ast")
-      Ast = true;
+      Opts.Ast = true;
+    else if (Arg == "--emit-ll")
+      Opts.EmitLL = true;
     else if (Arg == "--version") {
       std::printf("kaleidoscope %s\n", KAL_VERSION);
-      return 0;
+      std::exit(0);
+    } else if (Arg.size() == 3 && Arg[0] == '-' && Arg[1] == 'O' &&
+               Arg[2] >= '0' && Arg[2] <= '3') {
+      Opts.OptLevel = static_cast<unsigned>(Arg[2] - '0');
+    } else if (Arg == "-o") {
+      if (I + 1 >= argc)
+        throw std::runtime_error("-o requires an argument");
+      Opts.Output = argv[++I];
     } else if (Arg == "-") {
-      Input.clear();
+      Opts.Input.clear();
     } else if (!Arg.empty() && Arg[0] == '-') {
-      std::cerr << "unknown flag: " << Arg << '\n';
-      return 2;
+      throw std::runtime_error("unknown flag: " + Arg);
     } else {
-      Input = Arg;
+      Opts.Input = Arg;
     }
   }
+  return Opts;
+}
 
-  if (Ast) {
-    if (Input.empty())
-      return dumpAst(readAll(std::cin));
-    std::ifstream F(Input);
-    if (!F) {
-      std::cerr << "cannot open " << Input << '\n';
-      return 2;
-    }
-    return dumpAst(readAll(F));
+} // namespace
+
+int main(int argc, char **argv) {
+  try {
+    Options Opts = parseArgs(argc, argv);
+    if (Opts.Ast)
+      return dumpAst(readInput(Opts));
+    if (Opts.EmitLL)
+      return emitLL(Opts, readInput(Opts));
+
+    std::fprintf(stderr,
+                 "kaleidoscope %s: no action given (try --ast, --emit-ll, "
+                 "or --version)\n",
+                 KAL_VERSION);
+    return 2;
+  } catch (const kal::ParseError &E) {
+    std::cerr << "parse error: " << E.what() << '\n';
+    return 1;
+  } catch (const kal::CodegenError &E) {
+    std::cerr << "codegen error";
+    if (E.getLine() > 0)
+      std::cerr << " at line " << E.getLine() << ", col " << E.getCol();
+    std::cerr << ": " << E.what() << '\n';
+    return 1;
+  } catch (const std::runtime_error &E) {
+    std::cerr << "error: " << E.what() << '\n';
+    return 2;
   }
-
-  std::fprintf(stderr,
-               "kaleidoscope %s: no action given (try --ast, or --version)\n",
-               KAL_VERSION);
-  return 2;
 }

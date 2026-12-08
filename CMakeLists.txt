@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.1.0 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,15 +13,29 @@ endif()
 find_package(LLVM 23.1.7 REQUIRED CONFIG)
 message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
+llvm_map_components_to_libnames(LLVM_LIBS
+  Core
+  Support
+  Analysis
+  Passes
+  InstCombine
+  ScalarOpts
+  TransformUtils
+)
+
 add_library(kal STATIC
   src/lexer/Lexer.cpp
   src/ast/Printer.cpp
   src/parser/Parser.cpp
+  src/codegen/CodeGen.cpp
+  src/codegen/Optimizer.cpp
 )
 target_include_directories(kal PUBLIC src)
+target_include_directories(kal SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
 target_compile_options(kal PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(kal PUBLIC ${LLVM_LIBS})
 
 add_executable(kaleidoscope src/driver/main.cpp)
-target_link_libraries(kaleidoscope PRIVATE kal)
 target_compile_definitions(kaleidoscope PRIVATE KAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(kaleidoscope PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(kaleidoscope PRIVATE kal)
