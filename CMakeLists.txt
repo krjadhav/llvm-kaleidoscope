@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.7.1 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,3 +50,7 @@ set_target_properties(kaleidoscope PROPERTIES ENABLE_EXPORTS ON)
 target_compile_definitions(kaleidoscope PRIVATE KAL_LLC="${LLVM_TOOLS_BINARY_DIR}/llc" KAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(kaleidoscope PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(kaleidoscope PRIVATE kal)
+
+add_executable(kal-bench bench/measure.cpp)
+target_compile_options(kal-bench PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(kal-bench PRIVATE kal)
