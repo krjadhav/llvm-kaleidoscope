@@ -11,7 +11,9 @@
 #include "../ast/VariableExpr.h"
 #include "CodegenError.h"
 
+#include <filesystem>
 #include <llvm/IR/Constants.h>
+#include <llvm/IR/DIBuilder.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -26,6 +28,23 @@ CodeGen::CodeGen(llvm::LLVMContext &Ctx, const SymbolTables &Syms,
       Builder(this->Ctx) {}
 
 CodeGen::~CodeGen() = default;
+
+void CodeGen::enableDebug(const std::string &Path, bool Optimized) {
+  auto Source = std::filesystem::absolute(Path);
+  Debug = std::make_unique<llvm::DIBuilder>(*M);
+  SourceFile = Debug->createFile(Source.filename().string(),
+                                 Source.parent_path().string());
+  Debug->createCompileUnit(llvm::dwarf::DW_LANG_C, SourceFile, "kaleidoscope",
+                           Optimized, "", 0, "",
+                           llvm::DICompileUnit::LineTablesOnly);
+  M->addModuleFlag(llvm::Module::Warning, "Debug Info Version",
+                   llvm::DEBUG_METADATA_VERSION);
+  M->addModuleFlag(llvm::Module::Warning, "Dwarf Version", 4);
+}
+void CodeGen::finishDebug() {
+  if (Debug)
+    Debug->finalize();
+}
 
 std::string CodeGen::mangleName(const std::string &Name) const {
   if (Opts.AOT && Name == "main")
@@ -49,8 +68,7 @@ llvm::Function *CodeGen::getOrCreateDecl(const Prototype &P) {
                                     llvm::Type::getDoubleTy(Ctx));
   auto *FT = llvm::FunctionType::get(llvm::Type::getDoubleTy(Ctx), Doubles,
                                      /*isVarArg=*/false);
-  return llvm::Function::Create(FT, llvm::Function::ExternalLinkage, Name,
-                                *M);
+  return llvm::Function::Create(FT, llvm::Function::ExternalLinkage, Name, *M);
 }
 
 llvm::Function *CodeGen::emitExtern(const Prototype &P) {
@@ -65,11 +83,6 @@ llvm::AllocaInst *CodeGen::createEntryAlloca(llvm::Function *F,
 
 llvm::Function *CodeGen::emitFunction(Function &F) {
   const Prototype &P = F.getPrototype();
-  const std::string Name = mangleName(P.getName());
-  if (M->getFunction(Name))
-    throw CodegenError("redefinition of function '" + P.getName() + "'",
-                       P.getLine(), P.getCol());
-
   llvm::Function *Fn = getOrCreateDecl(P);
   if (!Fn->empty())
     throw CodegenError("redefinition of function '" + P.getName() + "'",
@@ -78,6 +91,17 @@ llvm::Function *CodeGen::emitFunction(Function &F) {
   llvm::BasicBlock *BB = llvm::BasicBlock::Create(Ctx, "entry", Fn);
   Builder.SetInsertPoint(BB);
 
+  Builder.SetCurrentDebugLocation({});
+  if (Debug) {
+    auto *Type = Debug->createSubroutineType(Debug->getOrCreateTypeArray({}));
+    auto *SP = Debug->createFunction(SourceFile, P.getName(), Fn->getName(),
+                                     SourceFile, P.getLine(), Type, P.getLine(),
+                                     llvm::DINode::FlagZero,
+                                     llvm::DISubprogram::SPFlagDefinition);
+    Fn->setSubprogram(SP);
+    Builder.SetCurrentDebugLocation(
+        llvm::DILocation::get(Ctx, P.getLine(), P.getCol(), SP));
+  }
   NamedValues.clear();
   size_t Idx = 0;
   for (auto &Arg : Fn->args()) {
@@ -91,6 +115,8 @@ llvm::Function *CodeGen::emitFunction(Function &F) {
   llvm::Value *Body = emitExpr(F.getBody());
   Builder.CreateRet(Body);
 
+  if (Debug)
+    Debug->finalizeSubprogram(Fn->getSubprogram());
   if (llvm::verifyFunction(*Fn, &llvm::errs()))
     throw CodegenError("malformed IR in function '" + P.getName() + "'",
                        P.getLine(), P.getCol());
@@ -104,6 +130,7 @@ llvm::Function *CodeGen::beginWrapper(const std::string &Name) {
       llvm::Function::Create(FT, llvm::Function::InternalLinkage, Name, *M);
   llvm::BasicBlock *BB = llvm::BasicBlock::Create(Ctx, "entry", Fn);
   Builder.SetInsertPoint(BB);
+  Builder.SetCurrentDebugLocation({});
   NamedValues.clear();
   return Fn;
 }
@@ -124,6 +151,9 @@ llvm::Function *CodeGen::emitTopLevelExpr(Expr &E) {
 }
 
 llvm::Value *CodeGen::emitExpr(Expr &E) {
+  if (auto *Scope = Builder.GetInsertBlock()->getParent()->getSubprogram())
+    Builder.SetCurrentDebugLocation(
+        llvm::DILocation::get(Ctx, E.getLine(), E.getCol(), Scope));
   switch (E.getKind()) {
   case Expr::Kind::Number:
     return emitNumber(static_cast<NumberExpr &>(E));
@@ -226,8 +256,8 @@ llvm::Value *CodeGen::emitBinary(BinaryExpr &E) {
 llvm::Value *CodeGen::emitCall(CallExpr &E) {
   const Prototype *P = findProto(E.getCallee());
   if (!P)
-    throw CodegenError("unknown function '" + E.getCallee() + "'",
-                       E.getLine(), E.getCol());
+    throw CodegenError("unknown function '" + E.getCallee() + "'", E.getLine(),
+                       E.getCol());
   if (P->getNumArgs() != E.getArgs().size())
     throw CodegenError("wrong number of arguments to '" + E.getCallee() +
                            "' (expected " + std::to_string(P->getNumArgs()) +
@@ -303,8 +333,8 @@ llvm::Value *CodeGen::emitFor(ForExpr &E) {
   llvm::Value *Step = E.getStep()
                           ? emitExpr(*E.getStep())
                           : llvm::ConstantFP::get(Ctx, llvm::APFloat(1.0));
-  llvm::Value *Cur = Builder.CreateLoad(llvm::Type::getDoubleTy(Ctx), Slot,
-                                        E.getVarName());
+  llvm::Value *Cur =
+      Builder.CreateLoad(llvm::Type::getDoubleTy(Ctx), Slot, E.getVarName());
   llvm::Value *Next = Builder.CreateFAdd(Cur, Step, "nextvar");
   Builder.CreateStore(Next, Slot);
   Builder.CreateBr(CondBB);
@@ -326,9 +356,9 @@ llvm::Value *CodeGen::emitVar(VarExpr &E) {
   std::vector<std::pair<std::string, llvm::AllocaInst *>> Saved;
   for (const auto &Decl : E.getDecls()) {
     const std::string &Name = Decl.first;
-    llvm::Value *Init =
-        Decl.second ? emitExpr(*Decl.second)
-                    : llvm::ConstantFP::get(Ctx, llvm::APFloat(0.0));
+    llvm::Value *Init = Decl.second
+                            ? emitExpr(*Decl.second)
+                            : llvm::ConstantFP::get(Ctx, llvm::APFloat(0.0));
     llvm::AllocaInst *Slot = createEntryAlloca(Fn, Name);
     Builder.CreateStore(Init, Slot);
 

@@ -8,7 +8,11 @@
 
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/FileUtilities.h>
+#include <llvm/Support/Program.h>
 #include <llvm/Support/raw_ostream.h>
+#include <llvm/TargetParser/Host.h>
 
 #include <cstdio>
 #include <fstream>
@@ -24,7 +28,7 @@ namespace {
 
 struct Options {
   bool Ast = false;
-  bool EmitLL = false;
+  std::string Emit;
   unsigned OptLevel = 2;
   std::string Output;
   std::string Input;
@@ -97,16 +101,55 @@ int emitLL(const Options &Opts, const std::string &Source) {
   kal::Program Prog = parseProgram(Source);
 
   llvm::LLVMContext Ctx;
-  kal::CodeGen CG(Ctx, Prog.tables(), /*Opts=*/{});
+  kal::CodeGenOptions Options;
+  Options.AOT = true;
+  kal::CodeGen CG(Ctx, Prog.tables(), Options);
+  CG.getModule().setTargetTriple(
+      llvm::Triple(llvm::sys::getDefaultTargetTriple()));
+  if (!Opts.Input.empty())
+    CG.enableDebug(Opts.Input, Opts.OptLevel != 0);
   for (const auto &KV : Prog.ProtosOwned)
     CG.emitExtern(*KV.second);
   for (const auto &KV : Prog.DefsOwned)
     CG.emitFunction(*KV.second);
-  for (const auto &E : Prog.TopExprs)
-    CG.emitTopLevelExpr(*E);
+  if (!Prog.TopExprs.empty()) {
+    if (Prog.Defs.count("main"))
+      throw std::runtime_error(
+          "choose a main definition or top-level expressions");
+    auto *Entry = CG.beginWrapper("kal_main");
+    Entry->setLinkage(llvm::GlobalValue::ExternalLinkage);
+    llvm::Value *Value = nullptr;
+    for (const auto &E : Prog.TopExprs)
+      Value = CG.emitExpr(*E);
+    CG.endWrapper(Value);
+  }
+  CG.finishDebug();
 
   kal::optimizeModule(CG.getModule(), Opts.OptLevel);
 
+  if (Opts.Emit != "ll") {
+    int FD;
+    llvm::SmallString<128> Temp;
+    if (auto EC =
+            llvm::sys::fs::createTemporaryFile("kaleidoscope", "ll", FD, Temp))
+      throw std::runtime_error(EC.message());
+    llvm::FileRemover Cleanup(Temp);
+    llvm::raw_fd_ostream IR(FD, true);
+    CG.getModule().print(IR, nullptr);
+    IR.close();
+    if (IR.has_error())
+      throw std::runtime_error("cannot write temporary IR");
+    std::string Output = Opts.Output.empty()
+                             ? (Opts.Emit == "asm" ? "out.s" : "out.o")
+                             : Opts.Output;
+    std::string Level = "-O" + std::to_string(Opts.OptLevel);
+    return llvm::sys::ExecuteAndWait(
+               KAL_LLC, {KAL_LLC, Level,
+                         Opts.Emit == "asm" ? "-filetype=asm" : "-filetype=obj",
+                         Temp, "-o", Output}) == 0
+               ? 0
+               : 1;
+  }
   if (Opts.Output.empty() || Opts.Output == "-") {
     CG.getModule().print(llvm::outs(), nullptr);
   } else {
@@ -126,8 +169,9 @@ Options parseArgs(int argc, char **argv) {
     std::string Arg = argv[I];
     if (Arg == "--ast")
       Opts.Ast = true;
-    else if (Arg == "--emit-ll")
-      Opts.EmitLL = true;
+    else if (Arg == "--emit-ll" || Arg == "--emit-asm" || Arg == "--emit-obj" ||
+             Arg == "-emit-ll" || Arg == "-emit-asm" || Arg == "-emit-obj")
+      Opts.Emit = Arg.substr(Arg.rfind('-') + 1);
     else if (Arg == "--version") {
       std::printf("kaleidoscope %s\n", KAL_VERSION);
       std::exit(0);
@@ -156,7 +200,7 @@ int main(int argc, char **argv) {
     Options Opts = parseArgs(argc, argv);
     if (Opts.Ast)
       return dumpAst(readInput(Opts));
-    if (Opts.EmitLL)
+    if (!Opts.Emit.empty())
       return emitLL(Opts, readInput(Opts));
     if (Opts.Input.empty())
       return kal::runRepl(Opts.OptLevel);

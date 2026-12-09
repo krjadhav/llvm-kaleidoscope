@@ -11,6 +11,8 @@
 #include <string>
 
 namespace llvm {
+class DIBuilder;
+class DIFile;
 class AllocaInst;
 class LLVMContext;
 class Module;
@@ -39,8 +41,8 @@ struct SymbolTables {
 };
 
 struct CodeGenOptions {
-  bool AOT = false;      // Mangle a user `main` to `kal_main` for linking.
-  unsigned AnonId = 0;   // Counter for top-level expression wrappers.
+  bool AOT = false;    // Mangle a user `main` to `kal_main` for linking.
+  unsigned AnonId = 0; // Counter for top-level expression wrappers.
 };
 
 // Lowers ASTs into one LLVM module. All mutable locals (parameters and
@@ -48,7 +50,8 @@ struct CodeGenOptions {
 // them to SSA afterwards.
 class CodeGen {
 public:
-  CodeGen(llvm::LLVMContext &Ctx, const SymbolTables &Syms, CodeGenOptions Opts);
+  CodeGen(llvm::LLVMContext &Ctx, const SymbolTables &Syms,
+          CodeGenOptions Opts);
   ~CodeGen();
 
   CodeGen(const CodeGen &) = delete;
@@ -58,6 +61,9 @@ public:
   std::unique_ptr<llvm::Module> takeModule() { return std::move(M); }
   llvm::LLVMContext &getContext() { return Ctx; }
   llvm::IRBuilder<> &getBuilder() { return Builder; }
+
+  void enableDebug(const std::string &Path, bool Optimized);
+  void finishDebug();
 
   // Top-level emitters. Each returns the function it created.
   llvm::Function *emitExtern(const Prototype &P);
@@ -94,6 +100,8 @@ private:
   CodeGenOptions Opts;
   std::unique_ptr<llvm::Module> M;
   llvm::IRBuilder<> Builder;
+  std::unique_ptr<llvm::DIBuilder> Debug;
+  llvm::DIFile *SourceFile = nullptr;
   std::map<std::string, llvm::AllocaInst *> NamedValues;
 };
 

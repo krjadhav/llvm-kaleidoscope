@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.5.0 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,6 @@ add_executable(kaleidoscope
 )
 # Export builtins (putchard, printd, now) for the JIT's process search.
 set_target_properties(kaleidoscope PROPERTIES ENABLE_EXPORTS ON)
-target_compile_definitions(kaleidoscope PRIVATE KAL_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(kaleidoscope PRIVATE KAL_LLC="${LLVM_TOOLS_BINARY_DIR}/llc" KAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(kaleidoscope PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(kaleidoscope PRIVATE kal)
