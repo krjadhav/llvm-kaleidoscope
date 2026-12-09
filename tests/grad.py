@@ -29,3 +29,4 @@ for body in ["if x then x else 1", "for i=1,i<x in i"]:
     result = subprocess.run(["build/kaleidoscope"], input=f"def f(x) {body}\ngrad f(1)\n",
                             capture_output=True, text=True)
     assert "straight-line pure" in result.stderr, result.stderr
+assert evaluate("def sq(x) x*x\ndef f(x) sq(sq(x))+sq(x)\ngrad f(2)\n") == [36]

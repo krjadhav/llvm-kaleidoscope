@@ -7,6 +7,8 @@
 #include "../codegen/CodeGen.h"
 #include "../codegen/CodegenError.h"
 
+#include <set>
+
 namespace kal {
 namespace {
 // Each tape entry records a primal value and the operands of its pullback.
@@ -64,6 +66,28 @@ public:
         return append(B.CreateFMul(X, Y), '*', L, R);
       break;
     }
+    case Expr::Kind::Call: {
+      auto &Call = static_cast<CallExpr &>(E);
+      auto Def = Symbols.Defs->find(Call.getCallee());
+      if (Def == Symbols.Defs->end())
+        throw CodegenError("grad cannot differentiate extern " +
+                               Call.getCallee(),
+                           E.getLine(), E.getCol());
+      const auto &Names = Def->second->getPrototype().getArgs();
+      if (Names.size() != Call.getArgs().size())
+        throw CodegenError("wrong argument count in grad call", E.getLine(),
+                           E.getCol());
+      Bindings Inner;
+      for (size_t I = 0; I < Names.size(); ++I)
+        Inner[Names[I]] = trace(*Call.getArgs()[I], Vars);
+      if (!Active.insert(Call.getCallee()).second)
+        throw CodegenError("grad cannot expand recursive call to " +
+                               Call.getCallee(),
+                           E.getLine(), E.getCol());
+      Index Result = trace(Def->second->getBody(), Inner);
+      Active.erase(Call.getCallee());
+      return Result;
+    }
     default:
       break;
     }
@@ -105,6 +129,7 @@ private:
   llvm::IRBuilder<> &B;
   const SymbolTables &Symbols;
   std::vector<Node> Nodes;
+  std::set<std::string> Active;
 };
 } // namespace
 
