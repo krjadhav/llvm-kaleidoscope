@@ -32,7 +32,25 @@ struct Options {
   unsigned OptLevel = 2;
   std::string Output;
   std::string Input;
+  std::string Fmf = "none"; // none | safe | all
 };
+
+llvm::FastMathFlags fastMathFlags(const std::string &Mode) {
+  llvm::FastMathFlags FMF;
+  if (Mode == "none")
+    return FMF;
+  if (Mode != "safe" && Mode != "all")
+    throw std::runtime_error("--fmf expects none, safe, or all");
+  FMF.setAllowReassoc();
+  FMF.setAllowContract();
+  FMF.setNoNaNs();
+  FMF.setNoInfs();
+  FMF.setNoSignedZeros();
+  FMF.setAllowReciprocal();
+  if (Mode == "all")
+    FMF.setApproxFunc();
+  return FMF;
+}
 
 std::string readAll(std::istream &In) {
   std::ostringstream SS;
@@ -103,6 +121,7 @@ int emitLL(const Options &Opts, const std::string &Source) {
   llvm::LLVMContext Ctx;
   kal::CodeGenOptions Options;
   Options.AOT = true;
+  Options.FMF = fastMathFlags(Opts.Fmf);
   kal::CodeGen CG(Ctx, Prog.tables(), Options);
   CG.getModule().setTargetTriple(
       llvm::Triple(llvm::sys::getDefaultTargetTriple()));
@@ -171,6 +190,8 @@ Options parseArgs(int argc, char **argv) {
       Opts.Ast = true;
     else if (Arg == "--emit-raw-ll")
       Opts.Emit = "raw";
+    else if (Arg.rfind("--fmf=", 0) == 0)
+      Opts.Fmf = Arg.substr(6);
     else if (Arg == "--emit-ll" || Arg == "--emit-asm" || Arg == "--emit-obj" ||
              Arg == "-emit-ll" || Arg == "-emit-asm" || Arg == "-emit-obj")
       Opts.Emit = Arg.substr(Arg.rfind('-') + 1);

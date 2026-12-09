@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.9.0 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.9.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,3 +54,7 @@ target_link_libraries(kaleidoscope PRIVATE kal)
 add_executable(kal-bench bench/measure.cpp)
 target_compile_options(kal-bench PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(kal-bench PRIVATE kal)
+
+add_executable(kal-order bench/mem2reg_order.cpp)
+target_compile_options(kal-order PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(kal-order PRIVATE kal)

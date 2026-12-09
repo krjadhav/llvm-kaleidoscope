@@ -43,6 +43,9 @@ struct SymbolTables {
 struct CodeGenOptions {
   bool AOT = false;    // Mangle a user `main` to `kal_main` for linking.
   unsigned AnonId = 0; // Counter for top-level expression wrappers.
+  // Fast-math flags applied to every floating-point op the builder creates,
+  // in both primal and adjoint code. Default is none.
+  llvm::FastMathFlags FMF;
 };
 
 // Lowers ASTs into one LLVM module. All mutable locals (parameters and

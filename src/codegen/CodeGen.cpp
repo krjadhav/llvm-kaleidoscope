@@ -25,7 +25,9 @@ CodeGen::CodeGen(llvm::LLVMContext &Ctx, const SymbolTables &Syms,
                  CodeGenOptions Opts)
     : Ctx(Ctx), Syms(Syms), Opts(Opts),
       M(std::make_unique<llvm::Module>("kaleidoscope", Ctx)),
-      Builder(this->Ctx) {}
+      Builder(this->Ctx) {
+  Builder.setFastMathFlags(Opts.FMF);
+}
 
 CodeGen::~CodeGen() = default;
 
