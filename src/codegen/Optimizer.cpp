@@ -44,6 +44,7 @@ void optimizeModule(llvm::Module &M, unsigned OptLevel) {
   else if (OptLevel >= 3)
     Level = llvm::OptimizationLevel::O3;
 
+  promoteMemoryToRegister(M);
   llvm::ModulePassManager MPM = PB.buildPerModuleDefaultPipeline(Level);
   MPM.run(M, MAM);
 }

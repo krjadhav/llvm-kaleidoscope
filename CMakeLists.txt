@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.6.0 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,7 @@ add_library(kal STATIC
   src/parser/Parser.cpp
   src/codegen/CodeGen.cpp
   src/codegen/Optimizer.cpp
+  src/grad/Reverse.cpp
   src/jit/JIT.cpp
   src/runtime/Builtins.cpp
   src/driver/Repl.cpp

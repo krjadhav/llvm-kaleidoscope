@@ -243,6 +243,11 @@ std::unique_ptr<Expr> Parser::parseVar() {
 
 std::unique_ptr<Expr> Parser::parseGrad() {
   Token GradTok = expect(TokenKind::Grad, "'grad'");
+  std::string Parameter;
+  if (accept(TokenKind::LParen)) {
+    Parameter = expect(TokenKind::Identifier, "gradient parameter").Text;
+    expect(TokenKind::RParen, "')'");
+  }
   Token Name = expect(TokenKind::Identifier, "function name after 'grad'");
   expect(TokenKind::LParen, "'('");
   std::vector<std::unique_ptr<Expr>> Args;
@@ -255,7 +260,7 @@ std::unique_ptr<Expr> Parser::parseGrad() {
   }
   expect(TokenKind::RParen, "')'");
   return std::make_unique<GradExpr>(Name.Text, std::move(Args), GradTok.Line,
-                                    GradTok.Col);
+                                    GradTok.Col, std::move(Parameter));
 }
 
 std::unique_ptr<Prototype> Parser::parsePrototype() {

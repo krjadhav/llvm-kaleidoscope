@@ -378,8 +378,4 @@ llvm::Value *CodeGen::emitVar(VarExpr &E) {
   return Body;
 }
 
-llvm::Value *CodeGen::emitGrad(GradExpr &E) {
-  throw CodegenError("'grad' is not implemented yet", E.getLine(), E.getCol());
-}
-
 } // namespace kal
