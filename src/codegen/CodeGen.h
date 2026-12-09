@@ -55,6 +55,7 @@ public:
   CodeGen &operator=(const CodeGen &) = delete;
 
   llvm::Module &getModule() { return *M; }
+  std::unique_ptr<llvm::Module> takeModule() { return std::move(M); }
   llvm::LLVMContext &getContext() { return Ctx; }
   llvm::IRBuilder<> &getBuilder() { return Builder; }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -51,6 +52,7 @@ struct Token {
   double Number = 0.0;   // Value when Kind == Number.
   int Line = 1;
   int Col = 1;
+  size_t Offset = 0;     // Byte offset of the token start in the source.
 };
 
 bool isOperatorChar(char C);

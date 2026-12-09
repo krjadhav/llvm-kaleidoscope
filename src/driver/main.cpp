@@ -4,6 +4,7 @@
 #include "../codegen/Optimizer.h"
 #include "../parser/Parser.h"
 #include "Program.h"
+#include "Repl.h"
 
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -157,10 +158,11 @@ int main(int argc, char **argv) {
       return dumpAst(readInput(Opts));
     if (Opts.EmitLL)
       return emitLL(Opts, readInput(Opts));
+    if (Opts.Input.empty())
+      return kal::runRepl(Opts.OptLevel);
 
     std::fprintf(stderr,
-                 "kaleidoscope %s: no action given (try --ast, --emit-ll, "
-                 "or --version)\n",
+                 "kaleidoscope %s: AOT compilation not yet implemented\n",
                  KAL_VERSION);
     return 2;
   } catch (const kal::ParseError &E) {

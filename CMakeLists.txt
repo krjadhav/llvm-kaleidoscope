@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kaleidoscope VERSION 0.4.0 LANGUAGES C CXX)
+project(kaleidoscope VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,9 @@ llvm_map_components_to_libnames(LLVM_LIBS
   InstCombine
   ScalarOpts
   TransformUtils
+  native
+  OrcJIT
+  ExecutionEngine
 )
 
 add_library(kal STATIC
@@ -29,13 +32,20 @@ add_library(kal STATIC
   src/parser/Parser.cpp
   src/codegen/CodeGen.cpp
   src/codegen/Optimizer.cpp
+  src/jit/JIT.cpp
+  src/runtime/Builtins.cpp
+  src/driver/Repl.cpp
 )
 target_include_directories(kal PUBLIC src)
 target_include_directories(kal SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
 target_compile_options(kal PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(kal PUBLIC ${LLVM_LIBS})
 
-add_executable(kaleidoscope src/driver/main.cpp)
+add_executable(kaleidoscope
+  src/driver/main.cpp
+)
+# Export builtins (putchard, printd, now) for the JIT's process search.
+set_target_properties(kaleidoscope PROPERTIES ENABLE_EXPORTS ON)
 target_compile_definitions(kaleidoscope PRIVATE KAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(kaleidoscope PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(kaleidoscope PRIVATE kal)

@@ -47,6 +47,10 @@ public:
   TokenKind peekKind();
   void skipSemicolons();
 
+  // Byte offset of the next unconsumed token; the REPL uses this to keep
+  // only the unparsed tail of its input buffer.
+  size_t offset();
+
   std::unique_ptr<Expr> parseExpression();
   std::unique_ptr<Prototype> parseExternDecl();
   std::unique_ptr<Function> parseFunctionDef();

@@ -16,11 +16,12 @@ public:
 
   int getLine() const { return Line; }
   int getCol() const { return Col; }
+  size_t getPos() const { return Pos; }
 
 private:
-  Token makeToken(TokenKind Kind, int StartLine, int StartCol);
-  Token lexIdentifier(int StartLine, int StartCol);
-  Token lexNumber(int StartLine, int StartCol);
+  Token makeToken(TokenKind Kind, int StartLine, int StartCol, size_t StartPos);
+  Token lexIdentifier(int StartLine, int StartCol, size_t StartPos);
+  Token lexNumber(int StartLine, int StartCol, size_t StartPos);
 
   char peek() const { return Pos < Src.size() ? Src[Pos] : '\0'; }
   char advance();

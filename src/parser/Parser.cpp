@@ -92,6 +92,12 @@ void Parser::skipSemicolons() {
     ;
 }
 
+size_t Parser::offset() {
+  if (HasCur)
+    return Cur.Offset;
+  return Lex.getPos();
+}
+
 int Parser::getPrecedence(const std::string &Op) const {
   auto It = Precedence.find(Op);
   if (It != Precedence.end())
