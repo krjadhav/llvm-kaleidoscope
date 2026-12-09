@@ -1,0 +1,11 @@
+digraph fib {
+  graph [bgcolor="white", ordering=out, pad=0.25]
+  node [shape=box, style="rounded,filled", fillcolor="#e7f3f2", fontname="Helvetica"]
+  edge [color="#476568", arrowsize=0.65]
+  root [label="def fib(n)"]; cond [label="if"]; lt [label="<"]; sum [label="+"]
+  root -> cond; cond -> lt [label=" condition"]; cond -> n2 [label=" then"]; cond -> sum [label=" else"]
+  lt -> n1; lt -> two; sum -> call1; sum -> call2
+  call1 [label="fib"]; call2 [label="fib"]; call1 -> sub1; call2 -> sub2
+  sub1 [label="−"]; sub2 [label="−"]; sub1 -> n3; sub1 -> one; sub2 -> n4; sub2 -> two2
+  n1 [label="n"]; n2 [label="n"]; n3 [label="n"]; n4 [label="n"]; one [label="1"]; two [label="2"]; two2 [label="2"]
+}

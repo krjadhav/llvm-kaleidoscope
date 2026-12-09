@@ -125,9 +125,9 @@ int emitLL(const Options &Opts, const std::string &Source) {
   }
   CG.finishDebug();
 
-  kal::optimizeModule(CG.getModule(), Opts.OptLevel);
+  if (Opts.Emit != "raw") kal::optimizeModule(CG.getModule(), Opts.OptLevel);
 
-  if (Opts.Emit != "ll") {
+  if (Opts.Emit == "obj" || Opts.Emit == "asm") {
     int FD;
     llvm::SmallString<128> Temp;
     if (auto EC =
@@ -169,6 +169,8 @@ Options parseArgs(int argc, char **argv) {
     std::string Arg = argv[I];
     if (Arg == "--ast")
       Opts.Ast = true;
+    else if (Arg == "--emit-raw-ll")
+      Opts.Emit = "raw";
     else if (Arg == "--emit-ll" || Arg == "--emit-asm" || Arg == "--emit-obj" ||
              Arg == "-emit-ll" || Arg == "-emit-asm" || Arg == "-emit-obj")
       Opts.Emit = Arg.substr(Arg.rfind('-') + 1);

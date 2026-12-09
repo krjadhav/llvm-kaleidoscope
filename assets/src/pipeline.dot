@@ -1,0 +1,8 @@
+digraph pipeline {
+  graph [rankdir=LR, bgcolor="white", pad=0.25]
+  node [shape=box,style="rounded,filled",fillcolor="#e7f3f2",fontname="Helvetica"]
+  lexer -> parser -> AST -> "LLVM IR" -> "Pass manager"
+  AST -> "Reverse-mode AD" -> "LLVM IR"
+  "Pass manager" -> "ORC JIT"
+  "Pass manager" -> "AOT object"
+}
